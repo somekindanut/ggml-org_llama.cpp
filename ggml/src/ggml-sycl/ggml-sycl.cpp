@@ -7894,7 +7894,8 @@ static bool do_ggml_backend_sycl_device_supports_op(ggml_backend_dev_t dev, cons
                     return false;
                 }
 
-                if (src0_type == GGML_TYPE_TQ2_0 || src0_type == GGML_TYPE_TQ1_0 || src0_type == GGML_TYPE_PTQ1_0) {
+                if (src0_type == GGML_TYPE_TQ2_0 || src0_type == GGML_TYPE_TQ1_0 || src0_type == GGML_TYPE_PTQ1_0 ||
+                    src0_type == GGML_TYPE_Q4_F) {
                     return false;
                 }
 
@@ -7964,7 +7965,8 @@ static bool do_ggml_backend_sycl_device_supports_op(ggml_backend_dev_t dev, cons
 
         case GGML_OP_SET_ROWS:
             {
-                if (op->type == GGML_TYPE_TQ2_0 || op->type == GGML_TYPE_TQ1_0 || op->type == GGML_TYPE_PTQ1_0) {
+                if (op->type == GGML_TYPE_TQ2_0 || op->type == GGML_TYPE_TQ1_0 || op->type == GGML_TYPE_PTQ1_0 ||
+                    op->type == GGML_TYPE_Q4_F) {
                     return false;
                 }
                 auto res = (op->src[0]->type == GGML_TYPE_F32 || op->src[0]->type == GGML_TYPE_F16) &&
@@ -8087,14 +8089,16 @@ static bool do_ggml_backend_sycl_device_supports_op(ggml_backend_dev_t dev, cons
                         src1_type == GGML_TYPE_IQ1_M ||
                         src1_type == GGML_TYPE_TQ2_0 ||
                         src1_type == GGML_TYPE_TQ1_0 ||
-                        src1_type == GGML_TYPE_PTQ1_0) {
+                        src1_type == GGML_TYPE_PTQ1_0 ||
+                        src1_type == GGML_TYPE_Q4_F) {
                         return false;
                     }
                 }
 
                 if (src0_type == GGML_TYPE_TQ2_0 || src1_type == GGML_TYPE_TQ2_0 ||
                     src0_type == GGML_TYPE_TQ1_0 || src1_type == GGML_TYPE_TQ1_0 ||
-                    src0_type == GGML_TYPE_PTQ1_0 || src1_type == GGML_TYPE_PTQ1_0) {
+                    src0_type == GGML_TYPE_PTQ1_0 || src1_type == GGML_TYPE_PTQ1_0 ||
+                    src0_type == GGML_TYPE_Q4_F || src1_type == GGML_TYPE_Q4_F) {
                     return false;
                 }
 
@@ -8106,7 +8110,11 @@ static bool do_ggml_backend_sycl_device_supports_op(ggml_backend_dev_t dev, cons
                 return src0_type == GGML_TYPE_F32;
             }
         case GGML_OP_CONCAT:
+            return op->src[0]->type != GGML_TYPE_Q4_F &&
+                   op->src[1]->type != GGML_TYPE_Q4_F &&
+                   op->type != GGML_TYPE_Q4_F;
         case GGML_OP_DUP:
+            return op->src[0]->type != GGML_TYPE_Q4_F && op->type != GGML_TYPE_Q4_F;
         case GGML_OP_ARGMAX:
         case GGML_OP_NONE:
         case GGML_OP_RESHAPE:
@@ -8145,7 +8153,7 @@ static bool do_ggml_backend_sycl_device_supports_op(ggml_backend_dev_t dev, cons
             return op->type == GGML_TYPE_F32 && op->src[0]->type == GGML_TYPE_F32 &&
                    (ggml_is_contiguous(op->src[0]) || ggml_is_contiguous(op));
         case GGML_OP_CONT:
-            return true;
+            return op->src[0]->type != GGML_TYPE_Q4_F && op->type != GGML_TYPE_Q4_F;
         case GGML_OP_TRI:
             {
                 const ggml_tensor * src0 = op->src[0];
