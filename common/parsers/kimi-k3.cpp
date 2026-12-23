@@ -10,19 +10,18 @@ namespace {
 struct kimi_k3_dialect final : common_chat_dialect {
     const char * name() const override { return "Kimi K3"; }
 
-    common_chat_params init(
+    common_chat_dialect_spec spec(
             const common_chat_template & tmpl,
             const autoparser::generation_params & inputs) const override;
 };
 
-common_chat_params kimi_k3_dialect::init(
+common_chat_dialect_spec kimi_k3_dialect::spec(
         const common_chat_template & tmpl,
         const autoparser::generation_params & inputs) const {
-    common_chat_params data;
+    common_chat_dialect_spec data;
 
     data.prompt            = common_chat_template_direct_apply_impl(tmpl, inputs);
     data.generation_prompt = common_chat_template_generation_prompt_impl(tmpl, inputs);
-    data.format            = COMMON_CHAT_FORMAT_PEG_NATIVE;
     data.supports_thinking = true;
 
     const std::string SEP         = "<|sep|>";
@@ -77,7 +76,7 @@ common_chat_params kimi_k3_dialect::init(
         data.prompt.append(data.generation_prompt);
     }
 
-    data.parser = build_chat_peg_parser([&](common_chat_peg_builder & p) {
+    auto arena = build_chat_peg_parser([&](common_chat_peg_builder & p) {
         auto end = p.end();
 
         auto start = p.optional(p.literal(MSG_START));
@@ -165,13 +164,15 @@ common_chat_params kimi_k3_dialect::init(
     if (include_grammar) {
         data.grammar_lazy = inputs.tool_choice != COMMON_CHAT_TOOL_CHOICE_REQUIRED;
         data.grammar      = build_grammar([&](const common_grammar_builder & builder) {
-            data.parser.build_grammar(builder, data.grammar_lazy);
+            arena.build_grammar(builder, data.grammar_lazy);
         });
 
         data.grammar_triggers = {
             { COMMON_GRAMMAR_TRIGGER_TYPE_WORD, TOOLS_START },
         };
     }
+
+    data.parser = std::make_shared<common_chat_peg_parser>(std::move(arena));
 
     return data;
 }

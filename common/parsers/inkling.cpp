@@ -72,19 +72,18 @@ namespace {
 struct inkling_dialect final : common_chat_dialect {
     const char * name() const override { return "Inkling"; }
 
-    common_chat_params init(
+    common_chat_dialect_spec spec(
             const common_chat_template & tmpl,
             const autoparser::generation_params & inputs) const override;
 };
 
-common_chat_params inkling_dialect::init(
+common_chat_dialect_spec inkling_dialect::spec(
         const common_chat_template & tmpl,
         const autoparser::generation_params & inputs) const {
-    common_chat_params data;
+    common_chat_dialect_spec data;
 
     data.prompt            = common_chat_template_direct_apply_impl(tmpl, inputs);
     data.generation_prompt = common_chat_template_generation_prompt_impl(tmpl, inputs);
-    data.format            = COMMON_CHAT_FORMAT_PEG_NATIVE;
     data.supports_thinking = true;
 
     inkling_split_media(data.prompt);
@@ -129,7 +128,7 @@ common_chat_params inkling_dialect::init(
     auto use_tools           = has_tools && inputs.tool_choice != COMMON_CHAT_TOOL_CHOICE_NONE;
     auto extract_reasoning   = inputs.reasoning_format != COMMON_REASONING_FORMAT_NONE;
 
-    data.parser = build_chat_peg_parser(inputs.specials, [&](common_chat_peg_builder & p) {
+    auto arena = build_chat_peg_parser(inputs.specials, [&](common_chat_peg_builder & p) {
         auto header = p.token(HEADER);
         auto end    = p.token(END);
 
@@ -184,9 +183,11 @@ common_chat_params inkling_dialect::init(
     if (has_response_format || use_tools) {
         data.grammar_lazy = false;
         data.grammar      = build_grammar([&](const common_grammar_builder & builder) {
-            data.parser.build_grammar(builder, !has_response_format && inputs.tool_choice == COMMON_CHAT_TOOL_CHOICE_AUTO);
+            arena.build_grammar(builder, !has_response_format && inputs.tool_choice == COMMON_CHAT_TOOL_CHOICE_AUTO);
         });
     }
+
+    data.parser = std::make_shared<common_chat_peg_parser>(std::move(arena));
 
     return data;
 }

@@ -5,15 +5,15 @@ namespace {
 struct ministral_3_dialect final : common_chat_dialect {
     const char * name() const override { return "Ministral/Magistral Large 3"; }
 
-    common_chat_params init(
+    common_chat_dialect_spec spec(
             const common_chat_template & tmpl,
             const autoparser::generation_params & inputs) const override;
 };
 
-common_chat_params ministral_3_dialect::init(
+common_chat_dialect_spec ministral_3_dialect::spec(
         const common_chat_template & tmpl,
         const autoparser::generation_params & inputs) const {
-    common_chat_params data;
+    common_chat_dialect_spec data;
 
     // Build up messages to follow the format: https://huggingface.co/mistralai/Ministral-3-14B-Reasoning-2512/blob/main/chat_template.jinja
     auto adjusted_messages = json::array();
@@ -64,7 +64,6 @@ common_chat_params ministral_3_dialect::init(
     data.thinking_end_tags  = {"[/THINK]", "[TOOL_CALLS]"};
     data.prompt            = common_chat_template_direct_apply_impl(tmpl, inputs, /* messages_override = */ adjusted_messages);
     data.generation_prompt = common_chat_template_generation_prompt_impl(tmpl, inputs, /* messages_override = */ adjusted_messages);
-    data.format            = COMMON_CHAT_FORMAT_PEG_NATIVE;
     data.preserved_tokens  = {
         "[THINK]",
         "[/THINK]",
@@ -83,7 +82,7 @@ common_chat_params ministral_3_dialect::init(
         data.prompt.append(data.generation_prompt);
     }
 
-    data.parser = build_chat_peg_parser([&](common_chat_peg_builder & p) {
+    auto arena = build_chat_peg_parser([&](common_chat_peg_builder & p) {
         auto generation_prompt = p.eps();
         auto reasoning =
             extract_reasoning ? p.optional("[THINK]" + p.reasoning(p.until_one_of({"[/THINK]", "[TOOL_CALLS]"}))  + p.choice({p.literal("[/THINK]"), p.peek(p.literal("[TOOL_CALLS]"))})) : p.eps();
@@ -123,13 +122,15 @@ common_chat_params ministral_3_dialect::init(
         data.grammar_lazy = !has_response_format && has_tools && inputs.tool_choice == COMMON_CHAT_TOOL_CHOICE_AUTO;
 
         data.grammar = build_grammar([&](const common_grammar_builder & builder) {
-            data.parser.build_grammar(builder, data.grammar_lazy);
+            arena.build_grammar(builder, data.grammar_lazy);
         });
 
         data.grammar_triggers = {
             { COMMON_GRAMMAR_TRIGGER_TYPE_WORD, "[TOOL_CALLS]" }
         };
     }
+
+    data.parser = std::make_shared<common_chat_peg_parser>(std::move(arena));
 
     return data;
 }

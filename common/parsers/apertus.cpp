@@ -60,12 +60,12 @@ namespace {
 struct apertus_1_5_dialect final : common_chat_dialect {
     const char * name() const override { return "Apertus 1.5"; }
 
-    common_chat_params init(
+    common_chat_dialect_spec spec(
             const common_chat_template & tmpl,
             const autoparser::generation_params & inputs) const override;
 };
 
-common_chat_params apertus_1_5_dialect::init(
+common_chat_dialect_spec apertus_1_5_dialect::spec(
         const common_chat_template & tmpl,
         const autoparser::generation_params & inputs) const {
     static const std::string ASSISTANT_START = "<|assistant_start|>";
@@ -74,12 +74,11 @@ common_chat_params apertus_1_5_dialect::init(
     static const std::string TOOLS_START     = "<|tools_prefix|>";
     static const std::string TOOLS_END       = "<|tools_suffix|>";
 
-    common_chat_params data;
+    common_chat_dialect_spec data;
 
     auto adjusted_messages = apertus_1_5_adjust_messages(inputs.messages);
     data.prompt             = common_chat_template_direct_apply_impl(tmpl, inputs, adjusted_messages);
     data.generation_prompt  = common_chat_template_generation_prompt_impl(tmpl, inputs, adjusted_messages);
-    data.format             = COMMON_CHAT_FORMAT_PEG_NATIVE;
     data.supports_thinking  = true;
     data.thinking_start_tag = INNER_START;
     data.thinking_end_tags  = {INNER_END};
@@ -119,7 +118,7 @@ common_chat_params apertus_1_5_dialect::init(
     const bool extract_reasoning   = inputs.reasoning_format != COMMON_REASONING_FORMAT_NONE;
     const bool include_grammar     = has_response_format || has_tools;
 
-    data.parser = build_chat_peg_parser([&](common_chat_peg_builder & p) {
+    auto arena = build_chat_peg_parser([&](common_chat_peg_builder & p) {
         auto generation_prompt = p.literal(ASSISTANT_START);
         auto end               = p.end();
 
@@ -167,7 +166,7 @@ common_chat_params apertus_1_5_dialect::init(
     if (include_grammar) {
         data.grammar_lazy = !(has_response_format || inputs.tool_choice == COMMON_CHAT_TOOL_CHOICE_REQUIRED);
         data.grammar = build_grammar([&](const common_grammar_builder & builder) {
-            data.parser.build_grammar(builder, data.grammar_lazy);
+            arena.build_grammar(builder, data.grammar_lazy);
         });
 
         if (has_tools && data.grammar_lazy) {
@@ -176,6 +175,8 @@ common_chat_params apertus_1_5_dialect::init(
             };
         }
     }
+
+    data.parser = std::make_shared<common_chat_peg_parser>(std::move(arena));
 
     return data;
 }

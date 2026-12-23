@@ -18,7 +18,7 @@ struct muse_dialect final : common_chat_dialect {
         }
     }
 
-    common_chat_params init(
+    common_chat_dialect_spec spec(
             const common_chat_template & tmpl,
             const autoparser::generation_params & inputs) const override;
 };
@@ -29,14 +29,13 @@ struct muse_dialect final : common_chat_dialect {
 //   <|start|>assistant to=commentary<|message|>CONTENT<|eom|>
 //   <|start|>assistant to=NAME<|message|><atem:function_calls>...</atem:function_calls><|eom|>
 //   <|start|>assistant to=user<|message|>CONTENT<|eom|>
-common_chat_params muse_dialect::init(
+common_chat_dialect_spec muse_dialect::spec(
         const common_chat_template & tmpl,
         const autoparser::generation_params & inputs) const {
-    common_chat_params data;
+    common_chat_dialect_spec data;
 
     data.prompt            = common_chat_template_direct_apply_impl(tmpl, inputs);
     data.generation_prompt = "<|start|>assistant";
-    data.format            = COMMON_CHAT_FORMAT_PEG_NATIVE;
     data.supports_thinking = true;
 
     data.thinking_start_tag = "<|start|>assistant to=self<|message|>";
@@ -74,7 +73,7 @@ common_chat_params muse_dialect::init(
     // Constrained grammar whenever tools are offered or a response format is requested.
     auto include_grammar     = has_response_format || (has_tools && inputs.tool_choice != COMMON_CHAT_TOOL_CHOICE_NONE);
 
-    data.parser = build_chat_peg_parser(inputs.specials, [&](common_chat_peg_builder & p) {
+    auto arena = build_chat_peg_parser(inputs.specials, [&](common_chat_peg_builder & p) {
         auto start_token = p.token("<|start|>");
         auto message     = p.token("<|message|>");
         auto eom         = p.token("<|eom|>");
@@ -166,9 +165,11 @@ common_chat_params muse_dialect::init(
         // The model cannot generate a recipient that is not self, commentary, user, or a tool.
         data.grammar_lazy = false;
         data.grammar      = build_grammar([&](const common_grammar_builder & builder) {
-            data.parser.build_grammar(builder);
+            arena.build_grammar(builder);
         });
     }
+
+    data.parser = std::make_shared<common_chat_peg_parser>(std::move(arena));
 
     return data;
 }
